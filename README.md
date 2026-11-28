@@ -127,6 +127,8 @@ Run the tests with `cargo test --workspace`.
 
 ## License
 
-[MIT](LICENSE). Free to use, modify and share.
+[Apache-2.0](LICENSE). Free to use, modify and share, as long as you keep the [NOTICE](NOTICE) crediting A1ZES as the creator of Suri. The Suri name and logo are not licensed for use by forks.
+
+Versions up to 0.1.1 were released under MIT.
 
 Suri is an independent project, not affiliated with Xteink.
