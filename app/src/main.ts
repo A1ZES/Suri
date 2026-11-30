@@ -8,8 +8,9 @@ import { relaunch } from "@tauri-apps/plugin-process";
 
 type Settings = Record<string, unknown> & { depth: "One" | "Two" | "Gray"; width: number; height: number; gamma: number | null; title: string | null };
 type Device = { id: string; name: string; width: number; height: number; xtc: boolean };
-type ScanInfo = { title: string; chapters: number; images: number; skipped: number };
-type Item = { path: string; info?: ScanInfo; state: "ready" | "working" | "done" | "error"; note: string };
+type ScanInfo = { title: string; chapters: string[]; images: number; skipped: number };
+/** pick[i]: convert chapter i (same order as info.chapters) */
+type Item = { path: string; info?: ScanInfo; pick: boolean[]; state: "ready" | "working" | "done" | "error"; note: string };
 type ConvertResult = { out: string; pages: number; skipped: string[] };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -162,7 +163,7 @@ function renderQueue() {
     name.textContent = item.info?.title ?? item.path.split(/[\\/]/).pop() ?? item.path;
     const meta = document.createElement("span");
     meta.className = `meta state ${item.state}`;
-    meta.textContent = item.note || (item.info ? `${item.info.chapters} ch · ${item.info.images} img` : "scanning…");
+    meta.textContent = item.note || (item.info ? `${chapterCount(item)} ch · ${item.info.images} img` : "scanning…");
     const remove = document.createElement("button");
     remove.className = "remove";
     remove.textContent = "✕";
@@ -179,6 +180,42 @@ function renderQueue() {
     li.onclick = () => select(i);
     ul.append(li);
   });
+  renderChapters();
+}
+
+/** "12" when every chapter is picked, else "3/12". */
+function chapterCount(item: Item) {
+  const n = item.pick.filter(Boolean).length;
+  return n === item.pick.length ? String(n) : `${n}/${item.pick.length}`;
+}
+
+function renderChapters() {
+  const item = queue[selected];
+  const box = $("chapters");
+  box.hidden = !item?.info || item.info.chapters.length < 2;
+  if (box.hidden) return;
+  $("chapter-count").textContent = `(${chapterCount(item)})`;
+  ["pick-all", "pick-none"].forEach((id) => ($<HTMLButtonElement>(id).disabled = busy));
+  $("chapter-list").replaceChildren(
+    ...item.info!.chapters.map((name, i) => {
+      const label = Object.assign(document.createElement("label"), { className: "check" });
+      const cb = Object.assign(document.createElement("input"), { type: "checkbox", checked: item.pick[i], disabled: busy });
+      cb.onchange = () => {
+        setPick(item, i, cb.checked);
+        $("chapter-list").querySelectorAll("input")[i].focus(); // the list was rebuilt; keep keyboard focus
+      };
+      label.append(cb, name);
+      return label;
+    }),
+  );
+}
+
+function setPick(item: Item, i: number | "all", on: boolean) {
+  if (i === "all") item.pick.fill(on);
+  else item.pick[i] = on;
+  // a different selection is a different book: let Convert run it again
+  if (item.state === "done") [item.state, item.note] = ["ready", ""];
+  renderQueue();
 }
 
 function select(i: number) {
@@ -191,13 +228,14 @@ function select(i: number) {
 async function add(paths: string[]) {
   for (const path of paths) {
     if (queue.some((q) => q.path === path)) continue;
-    const item: Item = { path, state: "ready", note: "" };
+    const item: Item = { path, pick: [], state: "ready", note: "" };
     queue.push(item);
     if (selected < 0) selected = queue.length - 1;
     renderQueue();
     try {
       item.info = await invoke<ScanInfo>("scan", { path });
-      if (item.info.skipped) item.note = `${item.info.chapters} ch · ${item.info.images} img · ${item.info.skipped} unreadable`;
+      item.pick = item.info.chapters.map(() => true);
+      if (item.info.skipped) item.note = `${item.info.chapters.length} ch · ${item.info.images} img · ${item.info.skipped} unreadable`;
     } catch (e) {
       item.state = "error";
       item.note = String(e);
@@ -275,7 +313,8 @@ async function convertAll() {
     item.note = "converting…";
     renderQueue();
     try {
-      const r = await invoke<ConvertResult>("convert", { path: item.path, settings, outDir: outDir() });
+      const chapters = item.pick.every(Boolean) ? null : item.pick.flatMap((on, i) => (on ? [i] : []));
+      const r = await invoke<ConvertResult>("convert", { path: item.path, settings, outDir: outDir(), chapters });
       item.state = "done";
       item.note = r.skipped.length ? `${r.pages} pages · ${r.skipped.length} skipped` : `${r.pages} pages`;
       status(`Saved ${r.out}`);
@@ -387,6 +426,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     schedulePreview();
   };
   $("convert").onclick = convertAll;
+  $("pick-all").onclick = () => queue[selected] && setPick(queue[selected], "all", true);
+  $("pick-none").onclick = () => queue[selected] && setPick(queue[selected], "all", false);
 
   await listen<{ done: number; total: number }>("progress", (e) => {
     const p = $<HTMLProgressElement>("progress");

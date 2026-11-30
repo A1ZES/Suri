@@ -18,7 +18,8 @@ fn err(e: impl std::fmt::Display) -> String {
 #[derive(Serialize)]
 struct ScanInfo {
     title: String,
-    chapters: usize,
+    /// chapter names, in the order `convert`'s `chapters` indices refer to
+    chapters: Vec<String>,
     images: usize,
     skipped: usize,
 }
@@ -52,7 +53,7 @@ async fn scan(path: PathBuf) -> Res<ScanInfo> {
         let s = discover(&path).map_err(err)?;
         Ok(ScanInfo {
             title: s.title,
-            chapters: s.chapters.len(),
+            chapters: s.chapters.iter().map(|c| c.name.clone()).collect(),
             images: s.chapters.iter().map(|c| c.pages.len()).sum(),
             skipped: s.skipped.len(),
         })
@@ -84,14 +85,14 @@ async fn preview(path: PathBuf, index: usize, settings: Settings) -> Res<Vec<Vec
 }
 
 #[tauri::command]
-async fn convert(app: AppHandle, path: PathBuf, settings: Settings, out_dir: Option<PathBuf>) -> Res<ConvertResult> {
+async fn convert(app: AppHandle, path: PathBuf, settings: Settings, out_dir: Option<PathBuf>, chapters: Option<Vec<usize>>) -> Res<ConvertResult> {
     tauri::async_runtime::spawn_blocking(move || {
         let next_to_source = default_output(&path, settings.depth);
         let out = match out_dir {
             Some(dir) => dir.join(next_to_source.file_name().unwrap_or_default()),
             None => next_to_source,
         };
-        let report = run_convert(&path, &out, &settings, &|done, total| {
+        let report = run_convert(&path, &out, &settings, chapters.as_deref(), &|done, total| {
             let _ = app.emit("progress", Progress { done, total });
         })
         .map_err(err)?;

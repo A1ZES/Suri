@@ -81,10 +81,16 @@ fn sibling(out: &Path, suffix: &str) -> PathBuf {
 /// Converts in two passes so memory stays bounded by one chapter: pages go to a temp file
 /// (page count is only known after layout), then header + tables + pages go to `<out>.part`,
 /// which is renamed to `out` only on success. CBZ pages stream straight into `<out>.part`.
-pub fn convert(input: &Path, out: &Path, s: &Settings, progress: &(dyn Fn(usize, usize) + Sync)) -> anyhow::Result<Report> {
+/// `only`: indices into `discover(input).chapters` to keep (None = all); the first kept page is the cover.
+pub fn convert(input: &Path, out: &Path, s: &Settings, only: Option<&[usize]>, progress: &(dyn Fn(usize, usize) + Sync)) -> anyhow::Result<Report> {
     let same = input.canonicalize().ok().is_some_and(|i| out.canonicalize().ok() == Some(i));
     anyhow::ensure!(!same, "the output would overwrite the input {}", input.display());
-    let series = discover(input)?;
+    let mut series = discover(input)?;
+    if let Some(keep) = only {
+        let all = std::mem::take(&mut series.chapters);
+        series.chapters = all.into_iter().enumerate().filter(|(i, _)| keep.contains(i)).map(|(_, c)| c).collect();
+        anyhow::ensure!(!series.chapters.is_empty(), "no chapters selected");
+    }
     let (pages_tmp, part) = (sibling(out, ".pages"), sibling(out, ".part"));
     let cbz = s.depth == Depth::Gray;
     let result = (|| {
@@ -187,7 +193,7 @@ mod tests {
     fn converts_synthetic_series() {
         let d = fixture("conv");
         let out = d.parent().unwrap().join("Series.xtch");
-        let r = convert(&d, &out, &Settings::default(), &|_, _| {}).unwrap();
+        let r = convert(&d, &out, &Settings::default(), None, &|_, _| {}).unwrap();
         // default spread = Both: the wide page becomes rotated + 2 halves
         assert_eq!((r.pages_written, r.skipped.len()), (8, 0));
         let f = read_xtc(&out).unwrap();
@@ -204,7 +210,7 @@ mod tests {
         let d = fixture("corrupt");
         std::fs::write(d.join("Chapter 1").join("2.png"), b"not a png").unwrap();
         let out = d.parent().unwrap().join("Series.xtch");
-        let r = convert(&d, &out, &Settings::default(), &|_, _| {}).unwrap();
+        let r = convert(&d, &out, &Settings::default(), None, &|_, _| {}).unwrap();
         assert_eq!(r.skipped.len(), 1);
         assert!(r.skipped[0].0.contains("2.png"));
         assert_eq!(read_xtc(&out).unwrap().page_count, 7);
@@ -214,7 +220,7 @@ mod tests {
     fn failed_run_leaves_no_output() {
         let d = fixture("fail");
         let out = d.parent().unwrap().join("missing-dir").join("Series.xtch");
-        assert!(convert(&d, &out, &Settings::default(), &|_, _| {}).is_err());
+        assert!(convert(&d, &out, &Settings::default(), None, &|_, _| {}).is_err());
         assert!(!out.exists());
     }
 
@@ -224,7 +230,7 @@ mod tests {
         let out = d.parent().unwrap().join("Series.xtch");
         let mut s = Settings::default();
         s.margin_crop_h_pct = 100.0; // used to panic inside crop
-        let r = std::panic::catch_unwind(|| convert(&d, &out, &s, &|_, _| {}));
+        let r = std::panic::catch_unwind(|| convert(&d, &out, &s, None, &|_, _| {}));
         assert!(r.is_ok(), "convert must not panic");
         assert!(!sibling(&out, ".pages").exists() && !sibling(&out, ".part").exists());
     }
@@ -234,7 +240,7 @@ mod tests {
         let d = fixture("badcbz");
         std::fs::write(d.join("Chapter 3.cbz"), b"not a zip").unwrap();
         let out = d.parent().unwrap().join("Series.xtch");
-        let r = convert(&d, &out, &Settings::default(), &|_, _| {}).unwrap();
+        let r = convert(&d, &out, &Settings::default(), None, &|_, _| {}).unwrap();
         assert_eq!(r.pages_written, 8);
         assert!(r.skipped.iter().any(|(src, _)| src.contains("Chapter 3.cbz")));
     }
@@ -254,13 +260,24 @@ mod tests {
     }
 
     #[test]
+    fn converts_only_picked_chapters() {
+        let d = fixture("pick");
+        let out = d.parent().unwrap().join("Series.xtch");
+        // chapter 2 alone: 1 + (rotated + 2 halves) + 1 pages, and its first page is now the cover
+        assert_eq!(convert(&d, &out, &Settings::default(), Some(&[1]), &|_, _| {}).unwrap().pages_written, 5);
+        let ch: Vec<_> = read_xtc(&out).unwrap().chapters.into_iter().map(|c| (c.name, c.start, c.end)).collect();
+        assert_eq!(ch, [("Chapter 2".to_string(), 1, 5)]);
+        assert!(convert(&d, &out, &Settings::default(), Some(&[]), &|_, _| {}).is_err());
+    }
+
+    #[test]
     fn converts_series_to_cbz() {
         let d = fixture("cbz");
         let mut s = Settings::default();
         (s.depth, s.width, s.height) = (Depth::Gray, 600, 800);
         let out = default_output(&d, s.depth);
         assert_eq!(out.file_name().unwrap(), "Series.cbz");
-        assert_eq!(convert(&d, &out, &s, &|_, _| {}).unwrap().pages_written, 8);
+        assert_eq!(convert(&d, &out, &s, None, &|_, _| {}).unwrap().pages_written, 8);
         let mut z = zip::ZipArchive::new(File::open(&out).unwrap()).unwrap();
         assert_eq!(z.len(), 8);
         let mut jpg = vec![];
@@ -277,7 +294,7 @@ mod tests {
         std::fs::write(&f, b"original").unwrap();
         assert_eq!(default_output(&f, Depth::Gray), d.join("Vol 1 (Suri).cbz"));
         let s = Settings { depth: Depth::Gray, ..Settings::default() };
-        assert!(convert(&f, &f, &s, &|_, _| {}).is_err());
+        assert!(convert(&f, &f, &s, None, &|_, _| {}).is_err());
         assert_eq!(std::fs::read(&f).unwrap(), b"original");
     }
 
@@ -295,7 +312,7 @@ mod tests {
         let d = fixture("progress");
         let out = d.parent().unwrap().join("Series.xtc");
         let last = std::sync::Mutex::new((0, 0));
-        convert(&d, &out, &Settings::default(), &|i, n| *last.lock().unwrap() = (i, n)).unwrap();
+        convert(&d, &out, &Settings::default(), None, &|i, n| *last.lock().unwrap() = (i, n)).unwrap();
         assert_eq!(*last.lock().unwrap(), (6, 6));
     }
 }
