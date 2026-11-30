@@ -6,8 +6,8 @@ import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 
-type Settings = Record<string, unknown> & { depth: "One" | "Two"; width: number; height: number; gamma: number | null; title: string | null };
-type Device = { id: string; name: string; width: number; height: number };
+type Settings = Record<string, unknown> & { depth: "One" | "Two" | "Gray"; width: number; height: number; gamma: number | null; title: string | null };
+type Device = { id: string; name: string; width: number; height: number; xtc: boolean };
 type ScanInfo = { title: string; chapters: number; images: number; skipped: number };
 type Item = { path: string; info?: ScanInfo; state: "ready" | "working" | "done" | "error"; note: string };
 type ConvertResult = { out: string; pages: number; skipped: string[] };
@@ -73,9 +73,14 @@ function fillForm() {
     if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = Boolean(v);
     else el.value = String(v);
   });
-  document.querySelectorAll<HTMLInputElement>('input[name="depth"]').forEach((r) => (r.checked = r.value === settings.depth));
-  const dev = devices.find((d) => d.width === settings.width && d.height === settings.height);
+  const sameSize = (d: Device) => d.width === settings.width && d.height === settings.height;
+  const dev = devices.find((d) => sameSize(d) && d.xtc === (settings.depth !== "Gray")) ?? devices.find(sameSize);
   $<HTMLSelectElement>("device").value = dev?.id ?? devices[0]?.id ?? "";
+  // Xteink reads only XTC/XTCH, Kobo only CBZ
+  document.querySelectorAll<HTMLInputElement>('input[name="depth"]').forEach((r) => {
+    r.checked = r.value === settings.depth;
+    r.disabled = (r.value === "Gray") === (dev?.xtc ?? true);
+  });
   $<HTMLInputElement>("gamma-auto").checked = settings.gamma === null;
   $<HTMLInputElement>("gamma").value = String(settings.gamma ?? 1);
   $<HTMLInputElement>("gamma").disabled = settings.gamma === null;
@@ -112,6 +117,11 @@ function bindForm() {
     const d = devices.find((x) => x.id === (e.target as HTMLSelectElement).value)!;
     settings.width = d.width;
     settings.height = d.height;
+    const before = settings.depth;
+    if (!d.xtc) settings.depth = "Gray";
+    else if (settings.depth === "Gray") settings.depth = "Two";
+    if (settings.depth !== before) settings.dither = "None";
+    fillForm();
     changed();
   });
   $<HTMLInputElement>("gamma-auto").addEventListener("change", (e) => {

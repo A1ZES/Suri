@@ -20,6 +20,9 @@ fn bayer(x: u32, y: u32) -> u32 {
 
 pub fn quantize(img: &GrayImage, depth: Depth, algo: Dither, strength: f32) -> Levels {
     let (w, h) = img.dimensions();
+    if depth == Depth::Gray {
+        return Levels { width: w as u16, height: h as u16, depth, px: img.as_raw().clone() };
+    }
     let top = if depth == Depth::One { 1.0 } else { 3.0 };
     let step = 255.0 / top;
     let nearest = |v: f32| (v / step).round().clamp(0.0, top);

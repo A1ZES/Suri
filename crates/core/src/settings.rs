@@ -11,6 +11,9 @@ pub struct Device {
     pub width: u16,
     pub height: u16,
     pub xtc: bool,
+    /// reads CBZ natively (gets 8-bit gray CBZ output)
+    #[serde(default)]
+    pub cbz: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +151,8 @@ mod tests {
         let get = |id: &str| d.iter().find(|x| x.id == id).cloned().unwrap();
         assert_eq!((get("x4").width, get("x4").height, get("x4").xtc), (480, 800, true));
         assert_eq!((get("x3").width, get("x3").height), (528, 792));
+        assert!(get("KoL").cbz && !get("KoL").xtc);
+        assert!(!get("KPW5").cbz, "Kindles can't open CBZ");
         assert!(d.len() > 30);
         assert!(d.iter().all(|x| x.width > 0 && x.height > 0));
     }

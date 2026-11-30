@@ -58,6 +58,7 @@ impl<W: Write + Seek> XtcWriter<W> {
         b.extend_from_slice(match depth {
             Depth::One => b"XTC\0",
             Depth::Two => b"XTCH",
+            Depth::Gray => anyhow::bail!("8-bit gray pages go in a CBZ, not an XTC file"),
         });
         b.extend_from_slice(&[1, 0]); // version 1.0
         b.extend_from_slice(&(page_count as u16).to_le_bytes());

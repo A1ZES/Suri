@@ -17,7 +17,7 @@
 </div>
 
 > [!NOTE]
-> **Suri is in alpha.** It's very new and changing fast. Today it outputs XTC/XTCH for Xteink readers only; more formats and devices are on the way.
+> **Suri is in alpha.** It's very new and changing fast. Today it outputs XTC/XTCH for Xteink readers and CBZ for Kobo; more formats and devices are on the way.
 
 ## Download
 
@@ -66,8 +66,9 @@ Right now Suri focuses on XTC, the format used by Xteink readers. That's only th
 | Xteink X4 / X4 Pro | 480 × 800 | XTC, XTCH |
 | Xteink X3 | 528 × 792 | XTC, XTCH |
 | reTerminal Sticky | 480 × 800 | XTC, XTCH |
+| Kobo (15 models, from Mini/Touch to Elipsa) | 600 × 800 to 1440 × 1920 | CBZ (8-bit gray) |
 
-Kindle, Kobo and reMarkable screen sizes are already in [`devices.toml`](crates/core/devices.toml) for future CBZ/EPUB output.
+Kindle and reMarkable screen sizes are already in [`devices.toml`](crates/core/devices.toml) for future EPUB/PDF output; they can't open CBZ.
 
 **Input:** folders of JPG, PNG or WebP images, and CBZ/ZIP archives. A folder of chapter folders (or of CBZ files) becomes one book with chapters.
 
@@ -123,7 +124,8 @@ Run the tests with `cargo test --workspace`.
 - [x] Installers for Windows, macOS and Linux, with auto-update
 - [ ] Choose which chapters to convert
 - [ ] Send books straight to the device over Wi-Fi
-- [ ] CBZ and EPUB output for Kindle, Kobo and reMarkable
+- [x] CBZ output for Kobo
+- [ ] EPUB/PDF output for Kindle and reMarkable
 
 ## License
 
