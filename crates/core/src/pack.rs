@@ -4,10 +4,13 @@
 pub enum Depth {
     One,
     Two,
+    /// 8-bit gray, written as CBZ (Kobo) instead of XTC
+    Gray,
 }
 
 /// Quantized page: one byte per pixel, row-major.
 /// Depth::One: 0 = black, 1 = white. Depth::Two: 0 = black, 1 = dark, 2 = light, 3 = white.
+/// Depth::Gray: 0..=255.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Levels {
     pub width: u16,
@@ -20,9 +23,12 @@ pub const HEADER: usize = 22;
 
 /// Levels → 8-bit gray for display (preview, dump, compare).
 pub fn to_gray(l: &Levels) -> image::GrayImage {
+    if l.depth == Depth::Gray {
+        return image::GrayImage::from_raw(l.width as u32, l.height as u32, l.px.clone()).expect("pixel count must equal width*height");
+    }
     let lut: &[u8] = match l.depth {
         Depth::One => &[0, 255],
-        Depth::Two => &[0, 85, 170, 255],
+        _ => &[0, 85, 170, 255],
     };
     image::GrayImage::from_fn(l.width as u32, l.height as u32, |x, y| {
         image::Luma([lut[l.px[(y * l.width as u32 + x) as usize] as usize]])
@@ -37,6 +43,7 @@ fn data_size(w: u16, h: u16, d: Depth) -> usize {
     match d {
         Depth::One => w.div_ceil(8) * h,
         Depth::Two => 2 * w * h.div_ceil(8),
+        Depth::Gray => w * h,
     }
 }
 
@@ -52,6 +59,7 @@ pub fn pack(l: &Levels) -> Vec<u8> {
     out.extend_from_slice(match l.depth {
         Depth::One => b"XTG\0",
         Depth::Two => b"XTH\0",
+        Depth::Gray => unreachable!("gray pages are written as CBZ, never packed"),
     });
     out.extend_from_slice(&l.width.to_le_bytes());
     out.extend_from_slice(&l.height.to_le_bytes());
@@ -87,6 +95,7 @@ pub fn pack(l: &Levels) -> Vec<u8> {
                 }
             }
         }
+        Depth::Gray => unreachable!(),
     }
     out.extend_from_slice(&data);
     out
@@ -128,6 +137,7 @@ pub fn unpack(b: &[u8]) -> anyhow::Result<Levels> {
                 }
             }
         }
+        Depth::Gray => unreachable!("unpack only sees XTG/XTH magic"),
     }
     Ok(Levels { width, height, depth, px })
 }

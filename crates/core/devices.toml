@@ -1,5 +1,6 @@
 # Device profiles. Add yours with a one-line PR.
-# xtc = true: XTC/XTCH output supported. Other devices are listed for a future CBZ/EPUB output.
+# xtc = true: XTC/XTCH output. cbz = true: reads CBZ natively, gets 8-bit gray CBZ output.
+# Kindle and reMarkable can't open CBZ; they wait for a future EPUB/PDF output.
 # Kindle/Kobo/reMarkable resolutions from KCC (kindlecomicconverter/image.py).
 
 devices = [
@@ -25,21 +26,21 @@ devices = [
   { id = "KS3", name = "Kindle Scribe 3", width = 1986, height = 2648, xtc = false },
   { id = "KSCS", name = "Kindle Scribe Colorsoft", width = 1986, height = 2648, xtc = false },
 
-  { id = "KoMT", name = "Kobo Mini/Touch", width = 600, height = 800, xtc = false },
-  { id = "KoG", name = "Kobo Glo", width = 768, height = 1024, xtc = false },
-  { id = "KoGHD", name = "Kobo Glo HD", width = 1072, height = 1448, xtc = false },
-  { id = "KoA", name = "Kobo Aura", width = 758, height = 1024, xtc = false },
-  { id = "KoAHD", name = "Kobo Aura HD", width = 1080, height = 1440, xtc = false },
-  { id = "KoAH2O", name = "Kobo Aura H2O", width = 1080, height = 1430, xtc = false },
-  { id = "KoAO", name = "Kobo Aura ONE", width = 1404, height = 1872, xtc = false },
-  { id = "KoN", name = "Kobo Nia", width = 758, height = 1024, xtc = false },
-  { id = "KoC", name = "Kobo Clara HD/2E/BW", width = 1072, height = 1448, xtc = false },
-  { id = "KoCC", name = "Kobo Clara Colour", width = 1072, height = 1448, xtc = false },
-  { id = "KoL", name = "Kobo Libra H2O/Libra 2", width = 1264, height = 1680, xtc = false },
-  { id = "KoLC", name = "Kobo Libra Colour", width = 1264, height = 1680, xtc = false },
-  { id = "KoF", name = "Kobo Forma", width = 1440, height = 1920, xtc = false },
-  { id = "KoS", name = "Kobo Sage", width = 1440, height = 1920, xtc = false },
-  { id = "KoE", name = "Kobo Elipsa", width = 1404, height = 1872, xtc = false },
+  { id = "KoMT", name = "Kobo Mini/Touch", width = 600, height = 800, xtc = false, cbz = true },
+  { id = "KoG", name = "Kobo Glo", width = 768, height = 1024, xtc = false, cbz = true },
+  { id = "KoGHD", name = "Kobo Glo HD", width = 1072, height = 1448, xtc = false, cbz = true },
+  { id = "KoA", name = "Kobo Aura", width = 758, height = 1024, xtc = false, cbz = true },
+  { id = "KoAHD", name = "Kobo Aura HD", width = 1080, height = 1440, xtc = false, cbz = true },
+  { id = "KoAH2O", name = "Kobo Aura H2O", width = 1080, height = 1430, xtc = false, cbz = true },
+  { id = "KoAO", name = "Kobo Aura ONE", width = 1404, height = 1872, xtc = false, cbz = true },
+  { id = "KoN", name = "Kobo Nia", width = 758, height = 1024, xtc = false, cbz = true },
+  { id = "KoC", name = "Kobo Clara HD/2E/BW", width = 1072, height = 1448, xtc = false, cbz = true },
+  { id = "KoCC", name = "Kobo Clara Colour", width = 1072, height = 1448, xtc = false, cbz = true },
+  { id = "KoL", name = "Kobo Libra H2O/Libra 2", width = 1264, height = 1680, xtc = false, cbz = true },
+  { id = "KoLC", name = "Kobo Libra Colour", width = 1264, height = 1680, xtc = false, cbz = true },
+  { id = "KoF", name = "Kobo Forma", width = 1440, height = 1920, xtc = false, cbz = true },
+  { id = "KoS", name = "Kobo Sage", width = 1440, height = 1920, xtc = false, cbz = true },
+  { id = "KoE", name = "Kobo Elipsa", width = 1404, height = 1872, xtc = false, cbz = true },
 
   { id = "Rmk1", name = "reMarkable 1", width = 1404, height = 1872, xtc = false },
   { id = "Rmk2", name = "reMarkable 2", width = 1404, height = 1872, xtc = false },

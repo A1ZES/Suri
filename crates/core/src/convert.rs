@@ -1,4 +1,4 @@
-//! Series folder → XTC/XTCH file.
+//! Series folder → XTC/XTCH or CBZ file.
 
 use crate::container::{Chapter, Meta, XtcWriter};
 use crate::dither::quantize;
@@ -12,6 +12,8 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
 
 pub struct Report {
     pub pages_written: u32,
@@ -36,16 +38,38 @@ pub fn render(src: &Source, is_cover: bool, s: &Settings) -> anyhow::Result<Vec<
         .collect())
 }
 
+/// One source image → its encoded output pages: packed XTG/XTH, or JPEG for CBZ.
 fn process(src: &Source, is_cover: bool, s: &Settings) -> anyhow::Result<Vec<Vec<u8>>> {
-    Ok(render(src, is_cover, s)?.iter().map(pack).collect())
+    render(src, is_cover, s)?.iter().map(encode).collect()
 }
 
-/// `<parent>/<folder name or file stem>.xtc|.xtch` (no `with_extension`: "Vol. 2" must stay intact).
+fn encode(l: &Levels) -> anyhow::Result<Vec<u8>> {
+    if l.depth != Depth::Gray {
+        return Ok(pack(l));
+    }
+    let mut jpg = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 90).encode(&l.px, l.width as u32, l.height as u32, image::ExtendedColorType::L8)?;
+    Ok(jpg)
+}
+
+/// `<parent>/<folder name or file stem>.xtc|.xtch|.cbz` (no `with_extension`: "Vol. 2" must stay intact).
 pub fn default_output(input: &Path, depth: Depth) -> PathBuf {
-    let ext = if depth == Depth::One { "xtc" } else { "xtch" };
+    let ext = match depth {
+        Depth::One => "xtc",
+        Depth::Two => "xtch",
+        Depth::Gray => "cbz",
+    };
     let name = if input.is_file() { input.file_stem() } else { input.file_name() };
     let name = name.map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "output".into());
-    input.parent().unwrap_or(Path::new(".")).join(format!("{name}.{ext}"))
+    // "Vol 1.cbz" in must not become "Vol 1.cbz" out
+    let suffix = if depth == Depth::Gray && input.is_file() { " (Suri)" } else { "" };
+    input.parent().unwrap_or(Path::new(".")).join(format!("{name}{suffix}.{ext}"))
+}
+
+enum Sink {
+    /// packed pages, copied into the XTC after the page count is known
+    Xtc(BufWriter<File>),
+    Cbz(ZipWriter<BufWriter<File>>),
 }
 
 fn sibling(out: &Path, suffix: &str) -> PathBuf {
@@ -56,14 +80,21 @@ fn sibling(out: &Path, suffix: &str) -> PathBuf {
 
 /// Converts in two passes so memory stays bounded by one chapter: pages go to a temp file
 /// (page count is only known after layout), then header + tables + pages go to `<out>.part`,
-/// which is renamed to `out` only on success.
+/// which is renamed to `out` only on success. CBZ pages stream straight into `<out>.part`.
 pub fn convert(input: &Path, out: &Path, s: &Settings, progress: &(dyn Fn(usize, usize) + Sync)) -> anyhow::Result<Report> {
+    let same = input.canonicalize().ok().is_some_and(|i| out.canonicalize().ok() == Some(i));
+    anyhow::ensure!(!same, "the output would overwrite the input {}", input.display());
     let series = discover(input)?;
     let (pages_tmp, part) = (sibling(out, ".pages"), sibling(out, ".part"));
+    let cbz = s.depth == Depth::Gray;
     let result = (|| {
         let total: usize = series.chapters.iter().map(|c| c.pages.len()).sum();
         let done = AtomicUsize::new(0);
-        let mut tmp = BufWriter::new(File::create(&pages_tmp)?);
+        let mut sink = if cbz {
+            Sink::Cbz(ZipWriter::new(BufWriter::new(File::create(&part)?)))
+        } else {
+            Sink::Xtc(BufWriter::new(File::create(&pages_tmp)?))
+        };
         let (mut written, mut skipped, mut chapters) = (0u32, series.skipped.clone(), vec![]);
         for (ci, ch) in series.chapters.iter().enumerate() {
             let results: Vec<_> = ch
@@ -83,29 +114,42 @@ pub fn convert(input: &Path, out: &Path, s: &Settings, progress: &(dyn Fn(usize,
                 match r {
                     Ok(pages) => {
                         for p in pages {
-                            tmp.write_all(&p)?;
                             written += 1;
+                            match &mut sink {
+                                Sink::Xtc(tmp) => tmp.write_all(&p)?,
+                                Sink::Cbz(z) => {
+                                    // JPEG is already compressed; readers sort entries by name
+                                    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+                                    z.start_file(format!("{written:05}.jpg"), opts)?;
+                                    z.write_all(&p)?;
+                                }
+                            }
                         }
                     }
                     Err(e) => skipped.push((describe(src), e.to_string())),
                 }
             }
-            if written >= start {
+            if !cbz && written >= start {
                 anyhow::ensure!(written <= u16::MAX as u32, "more than 65535 pages; split the series into volumes");
                 chapters.push(Chapter { name: ch.name.clone(), start: start as u16, end: written as u16 });
             }
         }
-        drop(tmp);
         anyhow::ensure!(written > 0, "no pages could be converted");
-        let meta = Meta { title: s.title.clone().unwrap_or_else(|| series.title.clone()), author: s.author.clone() };
-        let mut w = XtcWriter::new(BufWriter::new(File::create(&part)?), s.depth, s.width, s.height, written, &meta, &chapters)?;
-        let mut pages = BufReader::new(File::open(&pages_tmp)?);
-        let mut buf = vec![0u8; page_size(s.width, s.height, s.depth)];
-        for _ in 0..written {
-            pages.read_exact(&mut buf)?;
-            w.push_packed(&buf)?;
+        match sink {
+            Sink::Cbz(z) => z.finish()?.into_inner().map_err(|e| e.into_error())?.sync_all()?,
+            Sink::Xtc(tmp) => {
+                drop(tmp);
+                let meta = Meta { title: s.title.clone().unwrap_or_else(|| series.title.clone()), author: s.author.clone() };
+                let mut w = XtcWriter::new(BufWriter::new(File::create(&part)?), s.depth, s.width, s.height, written, &meta, &chapters)?;
+                let mut pages = BufReader::new(File::open(&pages_tmp)?);
+                let mut buf = vec![0u8; page_size(s.width, s.height, s.depth)];
+                for _ in 0..written {
+                    pages.read_exact(&mut buf)?;
+                    w.push_packed(&buf)?;
+                }
+                w.finish()?.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+            }
         }
-        w.finish()?.into_inner().map_err(|e| e.into_error())?.sync_all()?;
         std::fs::rename(&part, out)?;
         Ok(Report { pages_written: written, skipped })
     })();
@@ -207,6 +251,34 @@ mod tests {
         let f = d.join("Vol 1.cbz");
         std::fs::write(&f, b"").unwrap();
         assert_eq!(default_output(&f, crate::pack::Depth::One), d.join("Vol 1.xtc"));
+    }
+
+    #[test]
+    fn converts_series_to_cbz() {
+        let d = fixture("cbz");
+        let mut s = Settings::default();
+        (s.depth, s.width, s.height) = (Depth::Gray, 600, 800);
+        let out = default_output(&d, s.depth);
+        assert_eq!(out.file_name().unwrap(), "Series.cbz");
+        assert_eq!(convert(&d, &out, &s, &|_, _| {}).unwrap().pages_written, 8);
+        let mut z = zip::ZipArchive::new(File::open(&out).unwrap()).unwrap();
+        assert_eq!(z.len(), 8);
+        let mut jpg = vec![];
+        z.by_name("00008.jpg").unwrap().read_to_end(&mut jpg).unwrap();
+        let page = image::load_from_memory(&jpg).unwrap();
+        assert_eq!((page.width(), page.height(), page.color()), (600, 800, image::ColorType::L8));
+        assert!(!sibling(&out, ".part").exists());
+    }
+
+    #[test]
+    fn cbz_output_never_overwrites_cbz_input() {
+        let d = tmp_dir("cbzin");
+        let f = d.join("Vol 1.cbz");
+        std::fs::write(&f, b"original").unwrap();
+        assert_eq!(default_output(&f, Depth::Gray), d.join("Vol 1 (Suri).cbz"));
+        let s = Settings { depth: Depth::Gray, ..Settings::default() };
+        assert!(convert(&f, &f, &s, &|_, _| {}).is_err());
+        assert_eq!(std::fs::read(&f).unwrap(), b"original");
     }
 
     #[test]

@@ -38,7 +38,7 @@ struct ConvertResult {
 
 #[tauri::command]
 fn devices() -> Vec<Device> {
-    settings::devices().into_iter().filter(|d| d.xtc).collect()
+    settings::devices().into_iter().filter(|d| d.xtc || d.cbz).collect()
 }
 
 #[tauri::command]

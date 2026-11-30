@@ -16,7 +16,7 @@ struct Cli {
 enum Cmd {
     /// Show bit depth, page count, title, author and chapters of an XTC/XTCH file
     Info { file: PathBuf },
-    /// Convert a series folder, chapter folder or CBZ to XTC/XTCH
+    /// Convert a series folder, chapter folder or CBZ to XTC/XTCH (Xteink) or CBZ (Kobo)
     Convert {
         input: PathBuf,
         /// Output file (default: next to the input, named after it)
@@ -57,8 +57,7 @@ fn main() -> anyhow::Result<()> {
     match Cli::parse().cmd {
         Cmd::Info { file } => {
             let f = read_xtc(&file)?;
-            let bits = if f.depth == Depth::One { 1 } else { 2 };
-            println!("{bits}-bit, {} pages, \"{}\", author \"{}\"", f.page_count, f.title, f.author);
+            let bits = if f.depth == Depth::One { 1 } else { 2 };            println!("{bits}-bit, {} pages, \"{}\", author \"{}\"", f.page_count, f.title, f.author);
             for c in &f.chapters {
                 println!("  {:>5}-{:<5} {}", c.start, c.end, c.name);
             }
@@ -72,11 +71,15 @@ fn main() -> anyhow::Result<()> {
             if let Some(id) = device {
                 let all = devices();
                 let d = all.iter().find(|d| d.id.eq_ignore_ascii_case(&id)).ok_or_else(|| {
-                    let ids: Vec<_> = all.iter().filter(|d| d.xtc).map(|d| d.id.as_str()).collect();
-                    anyhow::anyhow!("unknown device '{id}'; XTC devices: {}", ids.join(", "))
+                    let ids: Vec<_> = all.iter().filter(|d| d.xtc || d.cbz).map(|d| d.id.as_str()).collect();
+                    anyhow::anyhow!("unknown device '{id}'; supported devices: {}", ids.join(", "))
                 })?;
-                anyhow::ensure!(d.xtc, "{} does not support XTC output yet", d.name);
+                anyhow::ensure!(d.xtc || d.cbz, "{} is not supported yet", d.name);
                 (s.width, s.height) = (d.width, d.height);
+                if !d.xtc {
+                    anyhow::ensure!(depth.is_none(), "--depth is for XTC devices; {} gets 8-bit CBZ", d.name);
+                    s.depth = Depth::Gray;
+                }
             }
             if let Some(d) = depth {
                 s.depth = if d == 1 { Depth::One } else { Depth::Two };
