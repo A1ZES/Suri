@@ -26,7 +26,7 @@ body { margin: 0; height: 100vh; overflow: hidden; }
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px;
+  padding: 20px 20px 0; /* bottom gap lives in .convert so the sticky bar sits flush */
   overflow-y: auto;
   border-right: 1px solid var(--line);
 }
@@ -111,7 +111,11 @@ button.primary {
 input[type="range"] { accent-color: var(--accent); flex: 1; }
 output { color: var(--text); margin-left: 4px; }
 
-.convert { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+/* pinned to the panel's bottom so a long queue/chapter list never scrolls it out of view */
+.convert {
+  margin-top: auto; display: flex; flex-direction: column; gap: 8px;
+  position: sticky; bottom: 0; padding: 8px 0 20px; background: var(--bg);
+}
 progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .status { margin: 0; color: var(--muted); min-height: 1.45em; font-size: 13px; }
 .status.error { color: var(--danger); }
