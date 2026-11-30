@@ -20,6 +20,17 @@
           <li class="empty">Drop manga folders or CBZ files here</li>
         </ul>
 
+        <details id="chapters" class="advanced" hidden>
+          <summary>Chapters <span id="chapter-count"></span></summary>
+          <fieldset aria-label="Chapters to convert">
+            <div class="row">
+              <button id="pick-all" class="quiet">All</button>
+              <button id="pick-none" class="quiet">None</button>
+            </div>
+            <div id="chapter-list" class="chapter-list"></div>
+          </fieldset>
+        </details>
+
         <div class="grid">
           <label for="device">Device</label>
           <select id="device"></select>

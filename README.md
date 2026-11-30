@@ -122,7 +122,7 @@ Run the tests with `cargo test --workspace`.
 - [x] XTC (1-bit) and XTCH (2-bit) output for Xteink readers
 - [x] Live preview, presets and whole-series conversion
 - [x] Installers for Windows, macOS and Linux, with auto-update
-- [ ] Choose which chapters to convert
+- [x] Choose which chapters to convert
 - [ ] Send books straight to the device over Wi-Fi
 - [x] CBZ output for Kobo
 - [ ] EPUB/PDF output for Kindle and reMarkable

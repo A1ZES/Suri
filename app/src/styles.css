@@ -30,6 +30,8 @@ body { margin: 0; height: 100vh; overflow: hidden; }
   overflow-y: auto;
   border-right: 1px solid var(--line);
 }
+/* the panel scrolls; its parts must not be squeezed into overlapping each other */
+.controls > * { flex-shrink: 0; }
 
 button, select, input[type="text"], input[type="number"] {
   font: inherit;
@@ -61,6 +63,8 @@ button.primary {
   margin: 0;
   padding: 0;
   min-height: 96px;
+  max-height: 240px;
+  overflow-y: auto;
   border: 1px dashed var(--line);
   border-radius: var(--radius);
 }
@@ -103,6 +107,7 @@ button.primary {
   gap: 8px;
 }
 .advanced legend { color: var(--muted); padding: 0 4px; }
+.chapter-list { display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; }
 input[type="range"] { accent-color: var(--accent); flex: 1; }
 output { color: var(--text); margin-left: 4px; }
 

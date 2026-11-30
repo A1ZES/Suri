@@ -90,7 +90,7 @@ fn main() -> anyhow::Result<()> {
             }
             let out = out.unwrap_or_else(|| default_output(&input, s.depth));
             let t = std::time::Instant::now();
-            let r = convert(&input, &out, &s, &|i, n| eprint!("\rimage {i}/{n}"))?;
+            let r = convert(&input, &out, &s, None, &|i, n| eprint!("\rimage {i}/{n}"))?;
             eprintln!();
             for (src, err) in &r.skipped {
                 eprintln!("skipped {src}: {err}");
