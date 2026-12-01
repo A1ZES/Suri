@@ -8,7 +8,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 
 type Settings = Record<string, unknown> & { depth: "One" | "Two" | "Gray"; width: number; height: number; gamma: number | null; title: string | null };
 type Device = { id: string; name: string; width: number; height: number; xtc: boolean };
-type ScanInfo = { title: string; chapters: string[]; images: number; skipped: number };
+type ScanInfo = { title: string; chapters: string[]; sizes: number[]; images: number; skipped: number };
 /** pick[i]: convert chapter i (same order as info.chapters) */
 type Item = { path: string; info?: ScanInfo; pick: boolean[]; state: "ready" | "working" | "done" | "error"; note: string };
 type ConvertResult = { out: string; pages: number; skipped: string[] };
@@ -264,7 +264,12 @@ async function renderPreview() {
     return;
   }
   pageIndex = Math.max(0, Math.min(pageIndex, item.info.images - 1));
-  $("page-label").textContent = `image ${pageIndex + 1} / ${item.info.images}`;
+  // global image index -> chapter + page within it
+  let ch = 0, p = pageIndex;
+  while (ch < item.info.sizes.length - 1 && p >= item.info.sizes[ch]) p -= item.info.sizes[ch++];
+  const label = $("page-label");
+  label.textContent = `${item.info.chapters[ch]} · page ${p + 1} / ${item.info.sizes[ch]}`;
+  label.title = `image ${pageIndex + 1} / ${item.info.images}`;
   const seq = ++previewSeq;
   box.classList.add("loading");
   try {

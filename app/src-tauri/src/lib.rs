@@ -20,6 +20,8 @@ struct ScanInfo {
     title: String,
     /// chapter names, in the order `convert`'s `chapters` indices refer to
     chapters: Vec<String>,
+    /// image count of each chapter, same order as `chapters`
+    sizes: Vec<usize>,
     images: usize,
     skipped: usize,
 }
@@ -54,6 +56,7 @@ async fn scan(path: PathBuf) -> Res<ScanInfo> {
         Ok(ScanInfo {
             title: s.title,
             chapters: s.chapters.iter().map(|c| c.name.clone()).collect(),
+            sizes: s.chapters.iter().map(|c| c.pages.len()).collect(),
             images: s.chapters.iter().map(|c| c.pages.len()).sum(),
             skipped: s.skipped.len(),
         })
