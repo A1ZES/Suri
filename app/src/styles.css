@@ -145,3 +145,4 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .pages.loading img { opacity: 0.4; }
 .hint { color: var(--muted); max-width: 260px; text-align: center; }
 .pager { display: flex; gap: 12px; align-items: center; justify-content: center; color: var(--muted); }
+#page-label { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
