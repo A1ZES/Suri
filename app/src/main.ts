@@ -87,7 +87,21 @@ function fillForm() {
   $<HTMLInputElement>("gamma").disabled = settings.gamma === null;
   $("gamma-out").textContent = settings.gamma === null ? "" : String(settings.gamma);
   $<HTMLInputElement>("title").value = settings.title ?? "";
+  const orient = settings.landscape
+    ? settings.flip_landscape_cw ? "landscape-cw" : "landscape"
+    : settings.flip_portrait ? "portrait-flipped" : "portrait";
+  document.querySelectorAll<HTMLInputElement>('input[name="orient"]').forEach((r) => (r.checked = r.value === orient));
+  $("strips-row").hidden = !settings.landscape;
+  $("spread-hint").textContent = SPREAD_HINTS[settings.spread as string] ?? "";
 }
+
+const SPREAD_HINTS: Record<string, string> = {
+  Both: "Wide pages are shown rotated, then as two halves, so you get the whole spread and readable text.",
+  Split: "Wide pages become two pages, making text and panels larger.",
+  Rotate: "Wide pages are turned sideways to fill the screen.",
+  Thirds: "Wide pages become three overlapping pages, for the biggest text.",
+  None: "Wide pages are shrunk to fit; text may be small.",
+};
 
 function changed() {
   store();
@@ -102,6 +116,7 @@ function bindForm() {
       else if (el.dataset.type === "num") settings[key] = Number(el.value);
       else if (el.dataset.type === "bool") settings[key] = el.value === "true";
       else settings[key] = el.value;
+      if (key === "spread") $("spread-hint").textContent = SPREAD_HINTS[el.value] ?? "";
       changed();
     });
   });
@@ -111,6 +126,15 @@ function bindForm() {
       // 1-bit without dithering posterizes; 2-bit looks best undithered (matches x4converter)
       settings.dither = settings.depth === "One" ? "Atkinson" : "None";
       fillForm();
+      changed();
+    }),
+  );
+  document.querySelectorAll<HTMLInputElement>('input[name="orient"]').forEach((r) =>
+    r.addEventListener("change", () => {
+      settings.landscape = r.value.startsWith("landscape");
+      settings.flip_landscape_cw = r.value === "landscape-cw";
+      settings.flip_portrait = r.value === "portrait-flipped";
+      $("strips-row").hidden = !settings.landscape;
       changed();
     }),
   );
