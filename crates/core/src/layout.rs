@@ -32,6 +32,17 @@ fn rotate(img: &GrayImage, clockwise: bool) -> GrayImage {
     if clockwise { imageops::rotate90(img) } else { imageops::rotate270(img) }
 }
 
+/// Horizontal bands `(y, height)`, top to bottom, each with the screen's shape once scaled to its width.
+/// Evenly overlapped so no line of text is cut without also appearing whole in the next band.
+fn strips(w: u32, h: u32, tw: u32, th: u32) -> Vec<(u32, u32)> {
+    let band = ((th as u64 * w as u64) / tw as u64).max(1) as u32;
+    if band >= h {
+        return vec![(0, h)];
+    }
+    let n = h.div_ceil(band) as u64;
+    (0..n).map(|i| ((i * (h - band) as u64 / (n - 1)) as u32, band)).collect()
+}
+
 /// Vertical slices `(x, width)` in reading order.
 fn slices(w: u32, spread: Spread, rtl: bool) -> Vec<(u32, u32)> {
     let mut v = match spread {
@@ -53,6 +64,10 @@ pub fn layout(img: GrayImage, is_cover: bool, s: &Settings) -> Vec<GrayImage> {
     if is_cover && s.first_page_cover {
         let src = if wide && !s.keep_cover_portrait { rotate(&img, s.rotate_right) } else { img };
         pages.push(fit(&src, tw, th, if s.cover_fill { Fit::Fill } else { mode }));
+    } else if !wide && s.landscape && s.landscape_strips {
+        for (y, h) in strips(img.width(), img.height(), tw, th) {
+            pages.push(fit(&imageops::crop_imm(&img, 0, y, img.width(), h).to_image(), tw, th, mode));
+        }
     } else if !wide || s.spread == Spread::None {
         pages.push(fit(&img, tw, th, mode));
     } else {
@@ -75,6 +90,8 @@ pub fn layout(img: GrayImage, is_cover: bool, s: &Settings) -> Vec<GrayImage> {
     }
     if s.landscape {
         pages = pages.iter().map(|p| rotate(p, s.flip_landscape_cw)).collect();
+    } else if s.flip_portrait {
+        pages = pages.iter().map(imageops::rotate180).collect();
     }
     pages
 }
@@ -177,6 +194,30 @@ mod tests {
         for out in layout(spread(300, 200), false, &st) {
             assert_eq!(out.dimensions(), (480, 800));
         }
+    }
+
+    #[test]
+    fn strips_cover_the_page_with_screen_shaped_bands() {
+        // 1000x1500 page on an 800x480 landscape screen: bands of 600, three of them, overlapping
+        assert_eq!(strips(1000, 1500, 800, 480), vec![(0, 600), (450, 600), (900, 600)]);
+        // a page already flatter than the screen stays whole
+        assert_eq!(strips(1000, 500, 800, 480), vec![(0, 500)]);
+        let mut st = Settings::default();
+        st.landscape = true;
+        let out = layout(GrayImage::from_pixel(1000, 1500, Luma([0])), false, &st);
+        assert_eq!(out.len(), 3);
+        assert!(out.iter().all(|p| p.dimensions() == (480, 800)));
+    }
+
+    #[test]
+    fn flip_portrait_turns_page_upside_down() {
+        let mut st = Settings::default();
+        st.stretch = true;
+        let mut img = GrayImage::from_pixel(480, 800, Luma([255]));
+        img.put_pixel(0, 0, Luma([0]));
+        st.flip_portrait = true;
+        let out = &layout(img, false, &st)[0];
+        assert_eq!((out.get_pixel(479, 799)[0], out.get_pixel(0, 0)[0]), (0, 255));
     }
 
     #[test]

@@ -14,6 +14,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; } /* else .check's display:flex wins over the hidden attribute */
 body { margin: 0; height: 100vh; overflow: hidden; }
 
 .app {
@@ -145,4 +146,18 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .pages.loading img { opacity: 0.4; }
 .hint { color: var(--muted); max-width: 260px; text-align: center; }
 .pager { display: flex; gap: 12px; align-items: center; justify-content: center; color: var(--muted); }
+.tiles { display: flex; gap: 8px; }
+.tile {
+  display: grid; place-items: center; width: 60px; height: 56px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--muted); cursor: pointer;
+}
+.tile input { position: absolute; opacity: 0; pointer-events: none; }
+.tile svg { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.tile .scr { fill: currentColor; fill-opacity: 0.15; stroke-width: 1; }
+.tile .btn { stroke-width: 2.4; }
+.tile text { fill: currentColor; stroke: none; font: 700 9px system-ui, sans-serif; text-anchor: middle; }
+.tile:hover { border-color: var(--muted); }
+.tile:has(input:checked) { border-color: var(--accent); border-width: 2px; color: var(--accent); background: #2a2730; }
+.tile:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hint-text { grid-column: 2; margin: -4px 0 0; color: var(--muted); font-size: 12px; }
 #page-label { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

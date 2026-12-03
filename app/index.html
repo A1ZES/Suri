@@ -35,6 +35,20 @@
           <label for="device">Device</label>
           <select id="device"></select>
 
+          <span class="label">Orientation</span>
+          <div class="tiles" role="radiogroup" aria-label="Orientation">
+            <!-- each icon: reader body, screen with an upright "A", and the button strip where it ends up -->
+            <label class="tile" title="Portrait, buttons at the bottom"><input type="radio" name="orient" value="portrait" aria-label="Portrait" />
+              <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="10" y="2" width="20" height="36" rx="2.5"/><rect class="scr" x="13" y="5" width="14" height="24"/><text x="20" y="21">A</text><path class="btn" d="M15 33.5h10"/></svg></label>
+            <label class="tile" title="Landscape, buttons on the left"><input type="radio" name="orient" value="landscape" aria-label="Landscape, buttons on the left" />
+              <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="10" width="36" height="20" rx="2.5"/><rect class="scr" x="11" y="13" width="24" height="14"/><text x="23" y="24">A</text><path class="btn" d="M6.5 15v10"/></svg></label>
+            <label class="tile" title="Portrait upside down, buttons on top"><input type="radio" name="orient" value="portrait-flipped" aria-label="Portrait upside down" />
+              <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="10" y="2" width="20" height="36" rx="2.5"/><rect class="scr" x="13" y="11" width="14" height="24"/><text x="20" y="27">A</text><path class="btn" d="M15 6.5h10"/></svg></label>
+            <label class="tile" title="Landscape, buttons on the right"><input type="radio" name="orient" value="landscape-cw" aria-label="Landscape, buttons on the right" />
+              <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="10" width="36" height="20" rx="2.5"/><rect class="scr" x="5" y="13" width="24" height="14"/><text x="17" y="24">A</text><path class="btn" d="M33.5 15v10"/></svg></label>
+          </div>
+          <label class="check" id="strips-row" style="grid-column: 2"><input type="checkbox" data-key="landscape_strips" /> Cut pages into strips (read the whole page in ~3 turns)</label>
+
           <label for="preset">Preset</label>
           <div class="row">
             <select id="preset" title="A saved set of all settings"><option value="builtin">Default (x4converter look)</option></select>
@@ -63,6 +77,7 @@
             <option value="Thirds">Overlapping thirds</option>
             <option value="None">Keep whole</option>
           </select>
+          <p id="spread-hint" class="hint-text"></p>
 
           <label for="rtl">Direction</label>
           <select id="rtl" data-key="rtl" data-type="bool">
@@ -80,8 +95,6 @@
             <label class="check"><input type="checkbox" data-key="cover_fill" /> Cover fills the screen</label>
             <label class="check"><input type="checkbox" data-key="rotate_right" /> Rotate spreads clockwise</label>
             <label class="check"><input type="checkbox" data-key="stretch" /> Stretch to fill the screen</label>
-            <label class="check"><input type="checkbox" data-key="landscape" /> Landscape reading</label>
-            <label class="check"><input type="checkbox" data-key="flip_landscape_cw" /> Flip landscape clockwise</label>
             <div class="grid">
               <label for="overview">Page overview</label>
               <select id="overview" data-key="overview">

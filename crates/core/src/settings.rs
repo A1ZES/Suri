@@ -62,6 +62,10 @@ pub struct Settings {
     pub author: String,
     pub landscape: bool,
     pub flip_landscape_cw: bool,
+    /// landscape: cut tall pages into screen-wide bands instead of squeezing the whole page in
+    pub landscape_strips: bool,
+    /// portrait turned 180°, for holding the reader with its buttons on top
+    pub flip_portrait: bool,
     pub first_page_cover: bool,
     pub keep_cover_portrait: bool,
     pub cover_fill: bool,
@@ -110,6 +114,8 @@ pub fn preset_x4converter_look() -> Settings {
         author: String::new(),
         landscape: false,
         flip_landscape_cw: false,
+        landscape_strips: true,
+        flip_portrait: false,
         first_page_cover: true,
         keep_cover_portrait: true,
         cover_fill: false,
