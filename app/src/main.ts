@@ -10,7 +10,7 @@ type Settings = Record<string, unknown> & { depth: "One" | "Two" | "Gray"; width
 type Device = { id: string; name: string; width: number; height: number; xtc: boolean };
 type ScanInfo = { title: string; chapters: string[]; sizes: number[]; images: number; skipped: number };
 /** pick[i]: convert chapter i (same order as info.chapters) */
-type Item = { path: string; info?: ScanInfo; pick: boolean[]; state: "ready" | "working" | "done" | "error"; note: string };
+type Item = { path: string; info?: ScanInfo; pick: boolean[]; state: "ready" | "working" | "done" | "error"; note: string; out?: string };
 type ConvertResult = { out: string; pages: number; skipped: string[] };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -103,8 +103,15 @@ const SPREAD_HINTS: Record<string, string> = {
   None: "Wide pages are shrunk to fit; text may be small.",
 };
 
+/** New settings or output folder make different books: let Convert run finished items again. */
+function unfinish() {
+  queue.forEach((q) => q.state === "done" && ([q.state, q.note] = ["ready", ""]));
+  renderQueue();
+}
+
 function changed() {
   store();
+  unfinish();
   schedulePreview();
 }
 
@@ -163,6 +170,7 @@ function bindForm() {
     const v = (e.target as HTMLInputElement).value.trim();
     settings.title = v === "" ? null : v;
     store();
+    unfinish();
   });
 }
 
@@ -321,9 +329,11 @@ async function renderPreview() {
 
 function setBusy(b: boolean) {
   busy = b;
-  ["convert", "add-folder", "add-cbz", "clear"].forEach((id) => ($<HTMLButtonElement>(id).disabled = b));
+  // one batch, one set of settings: lock every control while it runs
+  document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>(".controls :is(input, select, button)").forEach((el) => (el.disabled = b));
   $<HTMLProgressElement>("progress").hidden = !b;
   renderQueue();
+  if (!b) fillForm(); // re-disables the depth and gamma controls that stay off on purpose
 }
 
 function status(text: string, error = false) {
@@ -343,7 +353,9 @@ async function convertAll() {
     renderQueue();
     try {
       const chapters = item.pick.every(Boolean) ? null : item.pick.flatMap((on, i) => (on ? [i] : []));
-      const r = await invoke<ConvertResult>("convert", { path: item.path, settings, outDir: outDir(), chapters });
+      const taken = queue.flatMap((q) => (q !== item && q.out ? [q.out] : []));
+      const r = await invoke<ConvertResult>("convert", { path: item.path, settings, outDir: outDir(), chapters, taken, own: item.out ?? null });
+      item.out = r.out;
       item.state = "done";
       item.note = r.skipped.length ? `${r.pages} pages · ${r.skipped.length} skipped` : `${r.pages} pages`;
       status(`Saved ${r.out}`);
@@ -422,12 +434,16 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
   const savedOut = recall(OUT_STORE);
   setCustomOption($<HTMLSelectElement>("out-dir"), savedOut, savedOut);
-  $("out-dir").addEventListener("change", () => remember(OUT_STORE, outDir() ?? ""));
+  $("out-dir").addEventListener("change", () => {
+    remember(OUT_STORE, outDir() ?? "");
+    unfinish();
+  });
   $("choose-out").onclick = async () => {
     const dir = await open({ directory: true });
     if (typeof dir !== "string") return;
     setCustomOption($<HTMLSelectElement>("out-dir"), dir, dir);
     remember(OUT_STORE, dir);
+    unfinish();
   };
   $("load-preset").onclick = loadPreset;
   $("save-preset").onclick = savePreset;
