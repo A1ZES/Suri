@@ -78,7 +78,10 @@ fn sibling(out: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(p)
 }
 
-/// Converts in two passes so memory stays bounded by one chapter: pages go to a temp file
+/// Source images converted in parallel at a time; their encoded pages are all that's held in memory.
+const BATCH: usize = 64;
+
+/// Converts in two passes so memory stays bounded by one `BATCH`: pages go to a temp file
 /// (page count is only known after layout), then header + tables + pages go to `<out>.part`,
 /// which is renamed to `out` only on success. CBZ pages stream straight into `<out>.part`.
 /// `only`: indices into `discover(input).chapters` to keep (None = all); the first kept page is the cover.
@@ -103,36 +106,38 @@ pub fn convert(input: &Path, out: &Path, s: &Settings, only: Option<&[usize]>, p
         };
         let (mut written, mut skipped, mut chapters) = (0u32, series.skipped.clone(), vec![]);
         for (ci, ch) in series.chapters.iter().enumerate() {
-            let results: Vec<_> = ch
-                .pages
-                .par_iter()
-                .enumerate()
-                .map(|(pi, src)| {
-                    // a panic in one page (decoder bug, odd input) must not kill the series
-                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process(src, ci == 0 && pi == 0, s)))
-                        .unwrap_or_else(|_| Err(anyhow::anyhow!("crashed while processing this image")));
-                    progress(done.fetch_add(1, Ordering::Relaxed) + 1, total);
-                    r
-                })
-                .collect();
             let start = written + 1;
-            for (src, r) in ch.pages.iter().zip(results) {
-                match r {
-                    Ok(pages) => {
-                        for p in pages {
-                            written += 1;
-                            match &mut sink {
-                                Sink::Xtc(tmp) => tmp.write_all(&p)?,
-                                Sink::Cbz(z) => {
-                                    // JPEG is already compressed; readers sort entries by name
-                                    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-                                    z.start_file(format!("{written:05}.jpg"), opts)?;
-                                    z.write_all(&p)?;
+            // batches, not whole chapters: a single CBZ is one chapter and can be a 1,000-page omnibus
+            for (bi, batch) in ch.pages.chunks(BATCH).enumerate() {
+                let results: Vec<_> = batch
+                    .par_iter()
+                    .enumerate()
+                    .map(|(pi, src)| {
+                        // a panic in one page (decoder bug, odd input) must not kill the series
+                        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process(src, ci == 0 && bi == 0 && pi == 0, s)))
+                            .unwrap_or_else(|_| Err(anyhow::anyhow!("crashed while processing this image")));
+                        progress(done.fetch_add(1, Ordering::Relaxed) + 1, total);
+                        r
+                    })
+                    .collect();
+                for (src, r) in batch.iter().zip(results) {
+                    match r {
+                        Ok(pages) => {
+                            for p in pages {
+                                written += 1;
+                                match &mut sink {
+                                    Sink::Xtc(tmp) => tmp.write_all(&p)?,
+                                    Sink::Cbz(z) => {
+                                        // JPEG is already compressed; readers sort entries by name
+                                        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+                                        z.start_file(format!("{written:05}.jpg"), opts)?;
+                                        z.write_all(&p)?;
+                                    }
                                 }
                             }
                         }
+                        Err(e) => skipped.push((describe(src), e.to_string())),
                     }
-                    Err(e) => skipped.push((describe(src), e.to_string())),
                 }
             }
             if !cbz && written >= start {
@@ -305,6 +310,20 @@ mod tests {
         let pages = render(&src, false, &Settings::default()).unwrap();
         assert_eq!(pages.len(), 3);
         assert!(pages.iter().all(|p| (p.width, p.height) == (480, 800)));
+    }
+
+    #[test]
+    fn chapter_longer_than_a_batch_stays_whole_and_in_order() {
+        let d = tmp_dir("batch").join("Series");
+        let n = BATCH + 2;
+        for i in 1..=n {
+            // the second batch opens with a wide page: 3 pages if split, 1 if wrongly treated as the cover
+            img(&d.join("Ch").join(format!("{i}.png")), if i == BATCH + 1 { 120 } else { 40 }, 60);
+        }
+        let out = d.parent().unwrap().join("Series.xtc");
+        assert_eq!(convert(&d, &out, &Settings::default(), None, &|_, _| {}).unwrap().pages_written, n as u32 + 2);
+        let ch: Vec<_> = read_xtc(&out).unwrap().chapters.into_iter().map(|c| (c.start, c.end)).collect();
+        assert_eq!(ch, [(1, n as u16 + 2)]);
     }
 
     #[test]

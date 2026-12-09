@@ -46,6 +46,13 @@ jobs:
       - run: npm ci
         working-directory: app
 
+      # the app crate embeds app/dist at compile time, so build the frontend before testing
+      - run: npm run build
+        working-directory: app
+
+      # never ship a release (and its auto-update) with failing tests
+      - run: cargo test --workspace
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
