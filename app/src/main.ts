@@ -92,7 +92,7 @@ function fillForm() {
     : settings.flip_portrait ? "portrait-flipped" : "portrait";
   document.querySelectorAll<HTMLInputElement>('input[name="orient"]').forEach((r) => (r.checked = r.value === orient));
   $("strips-row").hidden = !settings.landscape;
-  $("spread-hint").textContent = SPREAD_HINTS[settings.spread as string] ?? "";
+  $("spread-hint").textContent = settings.landscape ? "In landscape, wide pages are shown whole and nothing is stretched." : SPREAD_HINTS[settings.spread as string] ?? "";
 }
 
 const SPREAD_HINTS: Record<string, string> = {
@@ -123,7 +123,7 @@ function bindForm() {
       else if (el.dataset.type === "num") settings[key] = Number(el.value);
       else if (el.dataset.type === "bool") settings[key] = el.value === "true";
       else settings[key] = el.value;
-      if (key === "spread") $("spread-hint").textContent = SPREAD_HINTS[el.value] ?? "";
+      if (key === "spread") fillForm();
       changed();
     });
   });
@@ -141,7 +141,7 @@ function bindForm() {
       settings.landscape = r.value.startsWith("landscape");
       settings.flip_landscape_cw = r.value === "landscape-cw";
       settings.flip_portrait = r.value === "portrait-flipped";
-      $("strips-row").hidden = !settings.landscape;
+      fillForm();
       changed();
     }),
   );

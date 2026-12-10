@@ -56,11 +56,12 @@ fn content_box(img: &GrayImage, (x0, y0, x1, y1): Rect, power: f32) -> Option<Re
 }
 
 /// Add the preserved margin, and never shrink a side below half the page (keeps sparse pages readable).
+/// A tall page also stays at least as tall as wide, or layout would split it as a spread.
 fn grow((x0, y0, x1, y1): Rect, margin_pct: f32, limit: Rect, (w, h): (u32, u32)) -> Rect {
-    let axis = |a: u32, b: u32, lo: u32, hi: u32, full: u32| {
+    let axis = |a: u32, b: u32, lo: u32, hi: u32, full: u32, min: u32| {
         let m = (full as f32 * margin_pct / 100.0) as u32;
         let (mut a, mut b) = (a.saturating_sub(m).max(lo), (b + m).min(hi));
-        let min = (full / 2).min(hi - lo);
+        let min = min.min(hi - lo);
         if b - a < min {
             let extra = min - (b - a);
             a = a.saturating_sub(extra / 2).max(lo);
@@ -69,8 +70,8 @@ fn grow((x0, y0, x1, y1): Rect, margin_pct: f32, limit: Rect, (w, h): (u32, u32)
         }
         (a, b)
     };
-    let (x0, x1) = axis(x0, x1, limit.0, limit.2, w);
-    let (y0, y1) = axis(y0, y1, limit.1, limit.3, h);
+    let (x0, x1) = axis(x0, x1, limit.0, limit.2, w, w / 2);
+    let (y0, y1) = axis(y0, y1, limit.1, limit.3, h, if h >= w { (h / 2).max(x1 - x0) } else { h / 2 });
     (x0, y0, x1, y1)
 }
 
@@ -200,6 +201,21 @@ mod tests {
         img.put_pixel(1, 1, Luma([0]));
         let c = crop(&img, &s);
         assert_eq!((c.width(), c.height()), (120, 120));
+    }
+
+    #[test]
+    fn autocrop_never_turns_a_tall_page_into_a_spread() {
+        let mut s = base();
+        s.auto_crop = true;
+        // one wide panel, in the middle or against the bottom edge
+        for top in [600, 1200] {
+            let img = GrayImage::from_fn(1000, 1500, |x, y| {
+                Luma([if (50..950).contains(&x) && (top..top + 300).contains(&y) { 0 } else { 255 }])
+            });
+            let c = crop(&img, &s);
+            assert_eq!((c.width(), c.height()), (900, 900));
+            assert_eq!(has_black(&c), 900 * 300);
+        }
     }
 
     #[test]
