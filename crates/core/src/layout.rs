@@ -58,17 +58,19 @@ fn slices(w: u32, spread: Spread, rtl: bool) -> Vec<(u32, u32)> {
 pub fn layout(img: GrayImage, is_cover: bool, s: &Settings) -> Vec<GrayImage> {
     // landscape: lay out on a sideways screen, then store rotated back to the device's portrait buffer
     let (tw, th) = if s.landscape { (s.height as u32, s.width as u32) } else { (s.width as u32, s.height as u32) };
-    let mode = if s.stretch { Fit::Stretch } else { Fit::Pad };
+    // stretching a tall page onto a sideways screen would squash it ~2.5x
+    let mode = if s.stretch && !s.landscape { Fit::Stretch } else { Fit::Pad };
     let wide = img.width() > img.height();
     let mut pages = vec![];
     if is_cover && s.first_page_cover {
-        let src = if wide && !s.keep_cover_portrait { rotate(&img, s.rotate_right) } else { img };
+        let src = if wide && !s.keep_cover_portrait && !s.landscape { rotate(&img, s.rotate_right) } else { img };
         pages.push(fit(&src, tw, th, if s.cover_fill { Fit::Fill } else { mode }));
     } else if !wide && s.landscape && s.landscape_strips {
         for (y, h) in strips(img.width(), img.height(), tw, th) {
             pages.push(fit(&imageops::crop_imm(&img, 0, y, img.width(), h).to_image(), tw, th, mode));
         }
-    } else if !wide || s.spread == Spread::None {
+    } else if !wide || s.landscape || s.spread == Spread::None {
+        // a wide page already fits a landscape screen whole
         pages.push(fit(&img, tw, th, mode));
     } else {
         let rotated = || fit(&rotate(&img, s.rotate_right), tw, th, Fit::Pad);
@@ -194,6 +196,22 @@ mod tests {
         for out in layout(spread(300, 200), false, &st) {
             assert_eq!(out.dimensions(), (480, 800));
         }
+    }
+
+    #[test]
+    fn landscape_never_squashes_covers_or_spreads() {
+        let mut st = Settings::default();
+        st.landscape = true;
+        // a tall cover fits as 320x480 in the 800x480 screen: white sides, which end up at the buffer's top and bottom
+        let cover = &layout(GrayImage::from_pixel(1000, 1500, Luma([0])), true, &st)[0];
+        assert_eq!((cover.get_pixel(240, 100)[0], cover.get_pixel(240, 400)[0]), (255, 0));
+        // a 2:1 spread is shown once, whole, as 800x400: white above and below, at the buffer's sides
+        let wide = layout(GrayImage::from_pixel(2000, 1000, Luma([0])), false, &st);
+        assert_eq!(wide.len(), 1);
+        assert_eq!((wide[0].get_pixel(10, 400)[0], wide[0].get_pixel(240, 10)[0]), (255, 0));
+        // a wide cover isn't turned sideways either
+        st.keep_cover_portrait = false;
+        assert_eq!(layout(GrayImage::from_pixel(2000, 1000, Luma([0])), true, &st)[0].get_pixel(240, 10)[0], 0);
     }
 
     #[test]
